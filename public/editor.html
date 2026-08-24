@@ -58,6 +58,7 @@ button:hover:not(:disabled){filter:brightness(0.95)}
   border-radius:7px;margin-bottom:6px;cursor:pointer;font-size:13px
 }
 .field-row.active{border-color:var(--field-selected);background:#fff6ec}
+.type-btn.active{background:var(--blue);color:#fff;border-color:var(--blue)}
 .field-row .pg{color:var(--muted);font-size:11px}
 .empty{color:var(--muted);font-size:13px;padding:10px 0}
 
@@ -110,6 +111,13 @@ button:hover:not(:disabled){filter:brightness(0.95)}
       variable y tamaño de letra. Guarda cuando termines.
     </div>
 
+    <h2 style="margin-top:0">Tipo de campo a dibujar</h2>
+    <div id="typeButtonGroup" style="display:flex;gap:6px;margin-bottom:14px">
+      <button type="button" class="secondary type-btn" data-type="text" style="flex:1;padding:8px 4px;font-size:12px">Texto</button>
+      <button type="button" class="secondary type-btn" data-type="mark" style="flex:1;padding:8px 4px;font-size:12px">Marca</button>
+      <button type="button" class="secondary type-btn" data-type="firma" style="flex:1;padding:8px 4px;font-size:12px">Firma</button>
+    </div>
+
     <button id="addFieldModeBtn" style="width:100%;margin-bottom:14px">
       ✛ Dibujar nuevo campo
     </button>
@@ -119,14 +127,15 @@ button:hover:not(:disabled){filter:brightness(0.95)}
 
     <div class="props" id="propsPanel" style="display:none">
       <h2>Propiedades del campo</h2>
-      <label>Tipo de campo</label>
-      <select id="propType" style="width:100%">
-        <option value="text">Texto (escribe el valor)</option>
-        <option value="mark">Marca / checkbox (una opción de un grupo)</option>
-      </select>
+      <div class="hint" id="propTypeLabel" style="margin-bottom:10px">
+        Tipo: <strong>Texto</strong> — cámbialo con los botones de arriba
+        (Texto / Marca / Firma) mientras este campo esté seleccionado.
+      </div>
 
-      <label>Variable</label>
-      <input type="text" id="propVariable" placeholder="nombreCompleto">
+      <div id="variableWrap">
+        <label>Variable</label>
+        <input type="text" id="propVariable" placeholder="nombreCompleto">
+      </div>
 
       <div id="markValueWrap" style="display:none">
         <label>Valor esperado (marca SOLO si el dato recibido coincide con esto)</label>
@@ -139,6 +148,18 @@ button:hover:not(:disabled){filter:brightness(0.95)}
           (ej. <code>banco</code>) pero un "Valor esperado" distinto
           cada una. Al generar, solo se marca la que coincida con el
           dato recibido — o varias, si mandas un array.
+        </div>
+      </div>
+
+      <div id="firmaInfoWrap" style="display:none">
+        <div class="hint" style="margin-top:8px">
+          Este campo siempre imprime la palabra clave
+          <strong id="firmaKeywordLabel">…</strong> en <strong>blanco</strong>
+          (invisible al ojo, pero es texto real que PDF Builder
+          puede encontrar). No depende de ningún dato que envíes.
+          Puedes agregar varios campos "Firma" en distintas páginas
+          o posiciones — todos imprimen la misma palabra clave, así
+          PDF Builder puede estampar sumilla en cada uno.
         </div>
       </div>
 
@@ -180,6 +201,7 @@ let fields = [];            // todos los campos, de todas las páginas
 let selectedId = null;
 let nextId = 1;
 let drawMode = false;
+let nextFieldType = "text"; // tipo elegido con los botones, aplicado al próximo campo dibujado
 
 const canvas = document.getElementById("pdfCanvas");
 const ctx = canvas.getContext("2d");
@@ -216,6 +238,8 @@ async function openTemplate(fileName) {
   currentTemplate = fileName;
   templateSelect.value = fileName;
   selectedId = null;
+  propsPanel.style.display = "none";
+  setActiveTypeButton(nextFieldType);
 
   const [pdfBytes, mapRes] = await Promise.all([
     fetch(`/templates-raw/${encodeURIComponent(fileName)}`).then(r => r.arrayBuffer()),
@@ -320,6 +344,8 @@ function drawOverlayFields() {
     el.style.height = box.height + "px";
     el.textContent = field.type === "mark"
       ? "☑ " + (field.variable || "?") + (field.value ? (" = " + field.value) : "")
+      : field.type === "firma"
+      ? "🖊 Firma"
       : "{{" + (field.variable || "?") + "}}";
     el.dataset.id = field.id;
 
@@ -392,8 +418,8 @@ overlay.addEventListener("mousedown", ev => {
     const pdfBox = screenBoxToPdf({ left, top, width, height });
     const field = {
       id: nextId++,
-      type: "text",
-      variable: "nuevoCampo" + nextId,
+      type: nextFieldType,
+      variable: nextFieldType === "firma" ? "" : "nuevoCampo" + nextId,
       value: "",
       symbol: "X",
       page: currentPageIndex,
@@ -403,6 +429,7 @@ overlay.addEventListener("mousedown", ev => {
       height: Math.round(pdfBox.height),
       fontSize: 10
     };
+    if (field.type === "firma") field.variable = "firma" + field.id;
     fields.push(field);
 
     drawMode = false;
@@ -497,6 +524,8 @@ function renderFieldList() {
     row.className = "field-row" + (field.id === selectedId ? " active" : "");
     row.innerHTML = field.type === "mark"
       ? `<span>☑ ${field.variable}${field.value ? " = " + field.value : ""}</span><span class="pg">pág. ${field.page + 1}</span>`
+      : field.type === "firma"
+      ? `<span>🖊 Firma</span><span class="pg">pág. ${field.page + 1}</span>`
       : `<span>{{${field.variable}}}</span><span class="pg">pág. ${field.page + 1}</span>`;
     row.addEventListener("click", async () => {
       if (field.page !== currentPageIndex) {
@@ -510,9 +539,24 @@ function renderFieldList() {
 }
 
 // ---------- Panel de propiedades ----------
+function updatePropsVisibility(type) {
+  document.getElementById("markValueWrap").style.display = type === "mark" ? "block" : "none";
+  document.getElementById("firmaInfoWrap").style.display = type === "firma" ? "block" : "none";
+  document.getElementById("variableWrap").style.display = type === "firma" ? "none" : "block";
+}
+
+function typeDisplayName(type) {
+  return type === "mark" ? "Marca" : type === "firma" ? "Firma" : "Texto";
+}
+
+function setActiveTypeButton(type) {
+  document.querySelectorAll(".type-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.type === type);
+  });
+}
+
 function showProps(field) {
   propsPanel.style.display = "block";
-  document.getElementById("propType").value = field.type || "text";
   document.getElementById("propVariable").value = field.variable;
   document.getElementById("propValue").value = field.value || "";
   document.getElementById("propSymbol").value = field.symbol || "X";
@@ -520,17 +564,41 @@ function showProps(field) {
   document.getElementById("propPage").value = field.page + 1;
   document.getElementById("propWidth").value = Math.round(field.width);
   document.getElementById("propHeight").value = Math.round(field.height);
-  document.getElementById("markValueWrap").style.display = field.type === "mark" ? "block" : "none";
+  document.getElementById("propTypeLabel").innerHTML =
+    `Tipo: <strong>${typeDisplayName(field.type || "text")}</strong> — cámbialo con los botones de arriba (Texto / Marca / Firma) mientras este campo esté seleccionado.`;
+  updatePropsVisibility(field.type || "text");
+  setActiveTypeButton(field.type || "text");
 }
 
-document.getElementById("propType").addEventListener("change", ev => {
-  const field = fields.find(f => f.id === selectedId);
-  if (!field) return;
-  field.type = ev.target.value;
-  document.getElementById("markValueWrap").style.display = field.type === "mark" ? "block" : "none";
-  drawOverlayFields();
-  renderFieldList();
+// El mismo grupo de botones cumple dos funciones:
+// 1) Si hay un campo seleccionado, cambia el tipo de ESE campo
+//    (reemplaza lo que antes hacía el <select>).
+// 2) Si no hay ninguno seleccionado, define el tipo con el que se
+//    va a crear el PRÓXIMO campo que dibujes.
+document.querySelectorAll(".type-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const type = btn.dataset.type;
+    const field = fields.find(f => f.id === selectedId);
+
+    if (field) {
+      field.type = type;
+      if (type === "firma" && !field.variable) {
+        field.variable = "firma" + field.id;
+      }
+      document.getElementById("propTypeLabel").innerHTML =
+        `Tipo: <strong>${typeDisplayName(type)}</strong> — cámbialo con los botones de arriba (Texto / Marca / Firma) mientras este campo esté seleccionado.`;
+      updatePropsVisibility(type);
+      drawOverlayFields();
+      renderFieldList();
+    } else {
+      nextFieldType = type;
+    }
+    setActiveTypeButton(type);
+  });
 });
+
+setActiveTypeButton(nextFieldType);
+
 document.getElementById("propValue").addEventListener("input", ev => {
   const field = fields.find(f => f.id === selectedId);
   if (!field) return;
@@ -567,6 +635,7 @@ document.getElementById("deleteFieldBtn").addEventListener("click", () => {
   fields = fields.filter(f => f.id !== selectedId);
   selectedId = null;
   propsPanel.style.display = "none";
+  setActiveTypeButton(nextFieldType);
   drawOverlayFields();
   renderFieldList();
   renderTestInputs();
@@ -579,6 +648,7 @@ overlay.addEventListener("mousedown", ev => {
     drawOverlayFields();
     renderFieldList();
     propsPanel.style.display = "none";
+    setActiveTypeButton(nextFieldType);
   }
 });
 
@@ -605,7 +675,9 @@ document.getElementById("saveBtn").addEventListener("click", async () => {
 // ---------- Prueba rápida ----------
 function renderTestInputs() {
   const container = document.getElementById("testInputs");
-  const variables = [...new Set(fields.map(f => f.variable))];
+  // Los campos tipo "firma" no dependen de ningún dato: no tiene
+  // sentido pedirle al usuario un "valor de prueba" para ellos.
+  const variables = [...new Set(fields.filter(f => f.type !== "firma").map(f => f.variable))];
   if (!variables.length) {
     container.innerHTML = '<div class="empty">Agrega campos para probarlos aquí.</div>';
     return;
@@ -650,7 +722,24 @@ document.getElementById("testBtn").addEventListener("click", async () => {
 });
 
 // ---------- Arranque ----------
+// ---------- Palabra clave de firma (fija, informativa) ----------
+let signatureKeyword = "@FirmaCliente@";
+async function loadSignatureKeyword() {
+  try {
+    const res = await fetch("/api/signature-keyword");
+    const data = await res.json();
+    if (data.signatureKeyword) {
+      signatureKeyword = data.signatureKeyword;
+      const label = document.getElementById("firmaKeywordLabel");
+      if (label) label.textContent = signatureKeyword;
+    }
+  } catch {
+    // si falla, se queda el valor por defecto mostrado en el HTML
+  }
+}
+
 loadTemplateList();
+loadSignatureKeyword();
 </script>
 </body>
 </html>

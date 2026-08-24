@@ -31,7 +31,7 @@ const SIGNATURE_KEYWORD = process.env.SIGNATURE_KEYWORD || "@FirmaCliente@";
 
 const ROOT = __dirname;
 const TEMPLATES_DIR = path.join(ROOT, "templates");
-const DEFAULT_TEMPLATE_FILE = "Solicitud-de-Instalacion-template.pdf";
+const DEFAULT_TEMPLATE_FILE = "Solicitud-de-Instalacion.pdf";
 const TEMPLATE_PATH = path.join(TEMPLATES_DIR, DEFAULT_TEMPLATE_FILE);
 const OUTPUT_DIR = path.join(ROOT, "output");
 
@@ -178,7 +178,7 @@ function saveTemplateMap(fileName, fields) {
       );
     }
 
-    const type = field.type === "mark" ? "mark" : "text";
+    const type = field.type === "mark" ? "mark" : field.type === "firma" ? "firma" : "text";
 
     const page = Number(field.page);
     const x = Number(field.x);
@@ -266,6 +266,20 @@ function isOptionSelected(fieldValue, expectedValue) {
   return String(fieldValue).trim().toLowerCase() === expected;
 }
 
+// Dibuja la palabra clave de firma SIEMPRE, en blanco (invisible al
+// ojo, pero es texto real extraíble del PDF: PDF Builder la busca
+// con wordToFind para saber dónde estampar la sumilla). No depende
+// de ningún dato recibido — es fija.
+function drawFirmaKeyword(page, marker, font) {
+  page.drawText(SIGNATURE_KEYWORD, {
+    x: marker.x,
+    y: marker.y + Math.max(0, marker.height - marker.fontSize) * 0.25,
+    size: marker.fontSize,
+    font,
+    color: rgb(1, 1, 1)
+  });
+}
+
 // Dibuja el símbolo (X, ✓, etc.) DENTRO del casillero ya impreso en el
 // PDF base. A diferencia de drawValue(), NO se pinta un rectángulo
 // blanco encima: el casillero es arte fijo de la plantilla, solo
@@ -311,6 +325,14 @@ async function generatePdf(data, templateFile = DEFAULT_TEMPLATE_FILE) {
       continue;
     }
 
+    if (marker.type === "firma") {
+      // Campo tipo "firma": SIEMPRE se imprime, sin depender de
+      // ningún dato recibido. Puede haber varios en el documento
+      // (uno por página, por ejemplo).
+      drawFirmaKeyword(page, marker, font);
+      continue;
+    }
+
     const value = normalized[marker.variable];
     // Si WhatsApp no envió la variable, no estampamos nada.
     if (value === undefined || value === null || value === "") continue;
@@ -335,6 +357,13 @@ app.get("/api/health", (_req, res) => {
     service: "pdf-whatsapp-demo-v2",
     mode: "marker-based"
   });
+});
+
+// El editor visual necesita saber cuál es la palabra clave de firma
+// para mostrarla como referencia (campos tipo "Firma" siempre la
+// imprimen, no es editable por campo).
+app.get("/api/signature-keyword", (_req, res) => {
+  res.json({ success: true, signatureKeyword: SIGNATURE_KEYWORD });
 });
 
 app.get("/api/template", (_req, res) => {

@@ -34,7 +34,7 @@ async function main() {
   const pdfPath = path.join(__dirname, "templates", "Solicitud-de-Instalacion.pdf");
 
   if (!fs.existsSync(pdfPath)) {
-    throw new Error("No existe templates/Solicitud-de-Instalacion-template.pdf");
+    throw new Error("No existe templates/Solicitud-de-Instalacion.pdf");
   }
 
   const data = new Uint8Array(fs.readFileSync(pdfPath));
