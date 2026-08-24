@@ -31,7 +31,7 @@ const path = require("path");
 async function main() {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
 
-  const pdfPath = path.join(__dirname, "templates", "Solicitud-de-Instalacion-template.pdf");
+  const pdfPath = path.join(__dirname, "templates", "Solicitud-de-Instalacion.pdf");
 
   if (!fs.existsSync(pdfPath)) {
     throw new Error("No existe templates/Solicitud-de-Instalacion-template.pdf");
