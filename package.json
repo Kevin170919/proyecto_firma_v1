@@ -1,0 +1,20 @@
+{
+  "name": "pdf-whatsapp-demo-v2",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "prepare": "node prepare-template.js"
+  },
+  "dependencies": {
+    "axios": "^1.7.7",
+    "dotenv": "^16.4.5",
+    "express": "^5.1.0",
+    "form-data": "^4.0.0",
+    "https-proxy-agent": "^7.0.5",
+    "multer": "^2.0.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^5.4.54"
+  }
+}

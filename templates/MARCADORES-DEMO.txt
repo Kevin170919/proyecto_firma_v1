@@ -1,0 +1,37 @@
+MARCADORES SUGERIDOS
+
+Página 1
+{{fechaSolicitud}}
+{{nombreCompleto}}
+{{cedula}}
+{{email}}
+{{telefonoCasa}}
+{{celular}}
+{{telefonoTrabajo}}
+{{extensionTrabajo}}
+{{direccion}}
+{{urbanizacion}}
+{{calle}}
+{{manzana}}
+{{solar}}
+
+Páginas posteriores
+{{codigoInmueble}}
+{{nombreCompleto}}
+{{cedula}}
+{{ciudadela}}
+{{ciudad}}
+{{canton}}
+{{fechaContrato}}
+{{fechaActa}}
+{{fechaAutorizacionDatos}}
+{{banco}}
+{{tipoCuenta}}
+{{numeroCuenta}}
+{{tipoTarjeta}}
+{{fechaCaducidad}}
+{{firmaTitular}}
+
+NOTA:
+Los marcadores deben escribirse físicamente en el PDF plantilla.
+No deben enviarse como valores desde WhatsApp.

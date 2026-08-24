@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administrador de Plantillas — PDF WhatsApp</title>
+<style>
+:root{
+  --blue:#1769e0;
+  --blue-dark:#0f4fb0;
+  --bg:#f4f6f8;
+  --card:#ffffff;
+  --border:#dbe1e8;
+  --text:#1f2937;
+  --muted:#6b7280;
+  --field:#1769e0;
+  --field-selected:#e0913a;
+  --danger:#d0342c;
+}
+*{box-sizing:border-box}
+body{font-family:Arial,Helvetica,sans-serif;background:var(--bg);margin:0;color:var(--text)}
+header{background:var(--card);border-bottom:1px solid var(--border);padding:14px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;white-space:nowrap}
+header .spacer{flex:1}
+select,button,input[type=text],input[type=number]{
+  font:inherit;border:1px solid var(--border);border-radius:7px;padding:8px 10px;background:#fff;color:var(--text)
+}
+button{cursor:pointer;background:var(--blue);color:#fff;border-color:var(--blue);font-weight:bold}
+button.secondary{background:#fff;color:var(--text)}
+button.danger{background:#fff;color:var(--danger);border-color:var(--danger)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:hover:not(:disabled){filter:brightness(0.95)}
+
+.layout{display:flex;height:calc(100vh - 61px)}
+.canvas-wrap{flex:1;overflow:auto;display:flex;justify-content:center;padding:24px;background:#eceff3}
+.page-shell{position:relative;box-shadow:0 6px 24px rgba(0,0,0,.15);background:#fff}
+.page-shell canvas{display:block}
+.page-toolbar{display:flex;align-items:center;gap:10px;justify-content:center;padding:10px;background:var(--card);border-bottom:1px solid var(--border)}
+.page-toolbar span{font-size:13px;color:var(--muted);min-width:90px;text-align:center}
+
+.field-box{
+  position:absolute;border:1.5px solid var(--field);background:rgba(23,105,224,.12);
+  cursor:move;font-size:11px;color:var(--blue-dark);display:flex;align-items:center;padding:0 3px;
+  overflow:hidden;white-space:nowrap;user-select:none;border-radius:2px
+}
+.field-box.selected{border-color:var(--field-selected);background:rgba(224,145,58,.18);z-index:5}
+.field-box .handle{
+  position:absolute;right:-4px;bottom:-4px;width:11px;height:11px;background:var(--field);
+  border:2px solid #fff;border-radius:50%;cursor:nwse-resize
+}
+.field-box.selected .handle{background:var(--field-selected)}
+
+.sidebar{width:320px;background:var(--card);border-left:1px solid var(--border);padding:18px;overflow-y:auto}
+.sidebar h2{font-size:14px;margin:0 0 12px}
+.hint{background:#eef6ff;border-radius:8px;padding:10px 12px;font-size:12.5px;color:#274b7a;margin-bottom:16px;line-height:1.5}
+.field-row{
+  display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);
+  border-radius:7px;margin-bottom:6px;cursor:pointer;font-size:13px
+}
+.field-row.active{border-color:var(--field-selected);background:#fff6ec}
+.field-row .pg{color:var(--muted);font-size:11px}
+.empty{color:var(--muted);font-size:13px;padding:10px 0}
+
+.props{margin-top:18px;padding-top:16px;border-top:1px solid var(--border)}
+.props label{display:block;font-size:12px;font-weight:bold;margin:10px 0 4px}
+.props input{width:100%}
+.props .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.props .actions{display:flex;gap:8px;margin-top:14px}
+.props .actions button{flex:1}
+
+#status{font-size:12.5px;margin-left:6px}
+#status.ok{color:#0a7a3d}
+#status.err{color:var(--danger)}
+
+.test-panel{margin-top:20px;padding-top:16px;border-top:1px solid var(--border)}
+.test-panel input{width:100%;margin-bottom:8px;font-size:12.5px}
+.test-panel label{font-size:11px;color:var(--muted);display:block;margin-bottom:2px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📄 Administrador de Plantillas</h1>
+  <select id="templateSelect"></select>
+  <div class="spacer"></div>
+  <span id="status"></span>
+  <button class="secondary" id="testBtn">Probar plantilla</button>
+  <button id="saveBtn">Guardar plantilla</button>
+</header>
+
+<div class="layout">
+  <div class="canvas-wrap">
+    <div>
+      <div class="page-toolbar">
+        <button class="secondary" id="prevPage">← Anterior</button>
+        <span id="pageIndicator">Página 1 / 1</span>
+        <button class="secondary" id="nextPage">Siguiente →</button>
+      </div>
+      <div class="page-shell" id="pageShell">
+        <canvas id="pdfCanvas"></canvas>
+        <div id="overlay" style="position:absolute;top:0;left:0;right:0;bottom:0"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="hint">
+      <strong>Cómo usar:</strong> haz clic y arrastra sobre el PDF para
+      dibujar un campo. Se agrega a la lista de abajo — dale nombre de
+      variable y tamaño de letra. Guarda cuando termines.
+    </div>
+
+    <button id="addFieldModeBtn" style="width:100%;margin-bottom:14px">
+      ✛ Dibujar nuevo campo
+    </button>
+
+    <h2>Campos de esta plantilla</h2>
+    <div id="fieldList"></div>
+
+    <div class="props" id="propsPanel" style="display:none">
+      <h2>Propiedades del campo</h2>
+      <label>Tipo de campo</label>
+      <select id="propType" style="width:100%">
+        <option value="text">Texto (escribe el valor)</option>
+        <option value="mark">Marca / checkbox (una opción de un grupo)</option>
+      </select>
+
+      <label>Variable</label>
+      <input type="text" id="propVariable" placeholder="nombreCompleto">
+
+      <div id="markValueWrap" style="display:none">
+        <label>Valor esperado (marca SOLO si el dato recibido coincide con esto)</label>
+        <input type="text" id="propValue" placeholder="Guayaquil">
+        <label>Símbolo</label>
+        <input type="text" id="propSymbol" placeholder="X" maxlength="2">
+        <div class="hint" style="margin-top:8px">
+          Dibuja un campo tipo "Marca" por cada casilla del grupo
+          (ej. una por cada banco), todas con la MISMA variable
+          (ej. <code>banco</code>) pero un "Valor esperado" distinto
+          cada una. Al generar, solo se marca la que coincida con el
+          dato recibido — o varias, si mandas un array.
+        </div>
+      </div>
+
+      <div class="row2">
+        <div><label>Font size</label><input type="number" id="propFontSize" min="6" max="72"></div>
+        <div><label>Página</label><input type="number" id="propPage" disabled></div>
+      </div>
+      <div class="row2">
+        <div><label>Ancho</label><input type="number" id="propWidth" min="10"></div>
+        <div><label>Alto</label><input type="number" id="propHeight" min="6"></div>
+      </div>
+      <div class="actions">
+        <button class="danger" id="deleteFieldBtn">Eliminar</button>
+      </div>
+    </div>
+
+    <div class="test-panel">
+      <h2>Prueba rápida</h2>
+      <div id="testInputs" class="empty">Agrega campos para probarlos aquí.</div>
+      <button class="secondary" id="fillSampleBtn" style="width:100%;margin-top:8px">Rellenar con datos de ejemplo</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as pdfjsLib from "/vendor/pdfjs/pdf.mjs";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.mjs";
+
+// ---------- Estado global ----------
+let pdfDoc = null;          // documento pdf.js actual
+let currentTemplate = null; // nombre del archivo .pdf
+let currentPageIndex = 0;   // 0-based
+let scale = 1.4;            // escala de render en pantalla
+let pageHeightPt = 0;       // alto de la página actual en puntos PDF (sin escalar)
+let pageOriginX = 0;        // x0 del MediaBox/CropBox de la página actual
+let pageOriginY = 0;        // y0 del MediaBox/CropBox de la página actual
+let pageTopY = 0;           // y1 (= pageOriginY + pageHeightPt), el "techo" de la página en coords PDF
+let fields = [];            // todos los campos, de todas las páginas
+let selectedId = null;
+let nextId = 1;
+let drawMode = false;
+
+const canvas = document.getElementById("pdfCanvas");
+const ctx = canvas.getContext("2d");
+const overlay = document.getElementById("overlay");
+const templateSelect = document.getElementById("templateSelect");
+const pageIndicator = document.getElementById("pageIndicator");
+const fieldListEl = document.getElementById("fieldList");
+const statusEl = document.getElementById("status");
+const propsPanel = document.getElementById("propsPanel");
+
+function setStatus(msg, kind) {
+  statusEl.textContent = msg;
+  statusEl.className = kind || "";
+  if (msg) setTimeout(() => { if (statusEl.textContent === msg) statusEl.textContent = ""; }, 4000);
+}
+
+// ---------- Carga de plantillas disponibles ----------
+async function loadTemplateList() {
+  const res = await fetch("/api/templates");
+  const data = await res.json();
+  templateSelect.innerHTML = "";
+  for (const t of data.templates) {
+    const opt = document.createElement("option");
+    opt.value = t.file;
+    opt.textContent = t.file + (t.hasMap ? "" : "  (sin mapa)");
+    templateSelect.appendChild(opt);
+  }
+  if (data.templates.length) {
+    await openTemplate(data.templates[0].file);
+  }
+}
+
+async function openTemplate(fileName) {
+  currentTemplate = fileName;
+  templateSelect.value = fileName;
+  selectedId = null;
+
+  const [pdfBytes, mapRes] = await Promise.all([
+    fetch(`/templates-raw/${encodeURIComponent(fileName)}`).then(r => r.arrayBuffer()),
+    fetch(`/api/templates/${encodeURIComponent(fileName)}/map`).then(r => r.json())
+  ]);
+
+  pdfDoc = await pdfjsLib.getDocument({ data: pdfBytes }).promise;
+  currentPageIndex = 0;
+
+  fields = (mapRes.markers || []).map(m => ({
+    id: nextId++,
+    type: m.type || "text",
+    variable: m.variable,
+    value: m.value || "",
+    symbol: m.symbol || "X",
+    page: m.page,
+    x: m.x,
+    y: m.y,
+    width: m.width,
+    height: m.height,
+    fontSize: m.fontSize
+  }));
+
+  await renderPage();
+  renderFieldList();
+  renderTestInputs();
+}
+
+templateSelect.addEventListener("change", () => openTemplate(templateSelect.value));
+
+// ---------- Render de página ----------
+async function renderPage() {
+  const page = await pdfDoc.getPage(currentPageIndex + 1);
+  const unscaledViewport = page.getViewport({ scale: 1 });
+  pageHeightPt = unscaledViewport.height;
+
+  // page.view = [x0, y0, x1, y1] en coordenadas PDF crudas (las mismas
+  // que usa pdf-lib para dibujar). Muchos PDFs -sobre todo exportados
+  // de programas de diseño con sangrado- tienen un MediaBox que NO
+  // arranca en (0,0). Si asumimos origen (0,0) los campos quedan
+  // corridos. Guardamos el origen real para convertir bien.
+  const [x0, y0, , y1] = page.view;
+  pageOriginX = x0;
+  pageOriginY = y0;
+  pageTopY = y1;
+
+  const viewport = page.getViewport({ scale });
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
+  overlay.style.width = viewport.width + "px";
+  overlay.style.height = viewport.height + "px";
+  document.getElementById("pageShell").style.width = viewport.width + "px";
+  document.getElementById("pageShell").style.height = viewport.height + "px";
+
+  await page.render({ canvasContext: ctx, viewport }).promise;
+
+  pageIndicator.textContent = `Página ${currentPageIndex + 1} / ${pdfDoc.numPages}`;
+  drawOverlayFields();
+}
+
+document.getElementById("prevPage").addEventListener("click", async () => {
+  if (currentPageIndex > 0) { currentPageIndex--; await renderPage(); }
+});
+document.getElementById("nextPage").addEventListener("click", async () => {
+  if (currentPageIndex < pdfDoc.numPages - 1) { currentPageIndex++; await renderPage(); }
+});
+
+// ---------- Conversión de coordenadas PDF <-> pantalla ----------
+// PDF: origen abajo-izquierda (potencialmente desplazado, ver
+// pageOriginX/pageOriginY/pageTopY), Y crece hacia arriba.
+// Pantalla: origen arriba-izquierda del canvas, Y crece hacia abajo.
+function pdfToScreen(field) {
+  return {
+    left: (field.x - pageOriginX) * scale,
+    top: (pageTopY - field.y - field.height) * scale,
+    width: field.width * scale,
+    height: field.height * scale
+  };
+}
+function screenBoxToPdf(box) {
+  const height = box.height / scale;
+  return {
+    x: box.left / scale + pageOriginX,
+    y: pageTopY - box.top / scale - height,
+    width: box.width / scale,
+    height
+  };
+}
+
+// ---------- Dibujar los campos de la página actual sobre el overlay ----------
+function drawOverlayFields() {
+  overlay.innerHTML = "";
+  const pageFields = fields.filter(f => f.page === currentPageIndex);
+
+  for (const field of pageFields) {
+    const box = pdfToScreen(field);
+    const el = document.createElement("div");
+    el.className = "field-box" + (field.id === selectedId ? " selected" : "");
+    el.style.left = box.left + "px";
+    el.style.top = box.top + "px";
+    el.style.width = box.width + "px";
+    el.style.height = box.height + "px";
+    el.textContent = field.type === "mark"
+      ? "☑ " + (field.variable || "?") + (field.value ? (" = " + field.value) : "")
+      : "{{" + (field.variable || "?") + "}}";
+    el.dataset.id = field.id;
+
+    el.addEventListener("mousedown", ev => startMove(ev, field));
+
+    const handle = document.createElement("div");
+    handle.className = "handle";
+    handle.addEventListener("mousedown", ev => { ev.stopPropagation(); startResize(ev, field); });
+    el.appendChild(handle);
+
+    overlay.appendChild(el);
+  }
+}
+
+function selectField(id) {
+  selectedId = id;
+  drawOverlayFields();
+  renderFieldList();
+  const field = fields.find(f => f.id === id);
+  if (field) showProps(field); else propsPanel.style.display = "none";
+}
+
+// ---------- Dibujar un campo nuevo (click + arrastrar sobre el canvas vacío) ----------
+let drawingBox = null;
+
+document.getElementById("addFieldModeBtn").addEventListener("click", () => {
+  drawMode = !drawMode;
+  document.getElementById("addFieldModeBtn").textContent = drawMode
+    ? "✕ Cancelar dibujo"
+    : "✛ Dibujar nuevo campo";
+  overlay.style.cursor = drawMode ? "crosshair" : "default";
+});
+
+overlay.addEventListener("mousedown", ev => {
+  if (!drawMode) return;
+  if (ev.target !== overlay) return;
+  const rect = overlay.getBoundingClientRect();
+  const startX = ev.clientX - rect.left;
+  const startY = ev.clientY - rect.top;
+
+  const ghost = document.createElement("div");
+  ghost.className = "field-box selected";
+  ghost.style.left = startX + "px";
+  ghost.style.top = startY + "px";
+  ghost.style.width = "0px";
+  ghost.style.height = "0px";
+  overlay.appendChild(ghost);
+
+  function onMove(mv) {
+    const x = mv.clientX - rect.left;
+    const y = mv.clientY - rect.top;
+    const left = Math.min(x, startX);
+    const top = Math.min(y, startY);
+    ghost.style.left = left + "px";
+    ghost.style.top = top + "px";
+    ghost.style.width = Math.abs(x - startX) + "px";
+    ghost.style.height = Math.abs(y - startY) + "px";
+  }
+
+  function onUp(uv) {
+    document.removeEventListener("mousemove", onMove);
+    document.removeEventListener("mouseup", onUp);
+
+    const left = parseFloat(ghost.style.left);
+    const top = parseFloat(ghost.style.top);
+    const width = Math.max(parseFloat(ghost.style.width), 30);
+    const height = Math.max(parseFloat(ghost.style.height), 16);
+    ghost.remove();
+
+    const pdfBox = screenBoxToPdf({ left, top, width, height });
+    const field = {
+      id: nextId++,
+      type: "text",
+      variable: "nuevoCampo" + nextId,
+      value: "",
+      symbol: "X",
+      page: currentPageIndex,
+      x: Math.round(pdfBox.x),
+      y: Math.round(pdfBox.y),
+      width: Math.round(pdfBox.width),
+      height: Math.round(pdfBox.height),
+      fontSize: 10
+    };
+    fields.push(field);
+
+    drawMode = false;
+    document.getElementById("addFieldModeBtn").textContent = "✛ Dibujar nuevo campo";
+    overlay.style.cursor = "default";
+
+    drawOverlayFields();
+    renderFieldList();
+    renderTestInputs();
+    selectField(field.id);
+  }
+
+  document.addEventListener("mousemove", onMove);
+  document.addEventListener("mouseup", onUp);
+});
+
+// ---------- Mover un campo existente ----------
+function startMove(ev, field) {
+  ev.preventDefault();
+  ev.stopPropagation();
+  selectField(field.id);
+
+  const box = pdfToScreen(field);
+  const startClientX = ev.clientX;
+  const startClientY = ev.clientY;
+  const startLeft = box.left;
+  const startTop = box.top;
+
+  function onMove(mv) {
+    const dx = mv.clientX - startClientX;
+    const dy = mv.clientY - startClientY;
+    const newBox = { left: startLeft + dx, top: startTop + dy, width: box.width, height: box.height };
+    const pdfBox = screenBoxToPdf(newBox);
+    field.x = Math.round(pdfBox.x);
+    field.y = Math.round(pdfBox.y);
+    drawOverlayFields();
+  }
+  function onUp() {
+    document.removeEventListener("mousemove", onMove);
+    document.removeEventListener("mouseup", onUp);
+    showProps(field);
+  }
+  document.addEventListener("mousemove", onMove);
+  document.addEventListener("mouseup", onUp);
+}
+
+// ---------- Redimensionar un campo existente ----------
+function startResize(ev, field) {
+  ev.preventDefault();
+  selectField(field.id);
+
+  const box = pdfToScreen(field);
+  const startClientX = ev.clientX;
+  const startClientY = ev.clientY;
+  const startWidth = box.width;
+  const startHeight = box.height;
+
+  function onMove(mv) {
+    const dx = mv.clientX - startClientX;
+    const dy = mv.clientY - startClientY;
+    const newBox = {
+      left: box.left, top: box.top,
+      width: Math.max(20, startWidth + dx),
+      height: Math.max(10, startHeight + dy)
+    };
+    const pdfBox = screenBoxToPdf(newBox);
+    field.width = Math.round(pdfBox.width);
+    field.height = Math.round(pdfBox.height);
+    // Al cambiar el alto, y (base) se recalcula para que el borde
+    // superior del campo se mantenga fijo.
+    field.y = Math.round(pdfBox.y);
+    drawOverlayFields();
+  }
+  function onUp() {
+    document.removeEventListener("mousemove", onMove);
+    document.removeEventListener("mouseup", onUp);
+    showProps(field);
+  }
+  document.addEventListener("mousemove", onMove);
+  document.addEventListener("mouseup", onUp);
+}
+
+// ---------- Lista de campos (sidebar) ----------
+function renderFieldList() {
+  fieldListEl.innerHTML = "";
+  if (!fields.length) {
+    fieldListEl.innerHTML = '<div class="empty">Todavía no hay campos. Usa "Dibujar nuevo campo".</div>';
+    return;
+  }
+  for (const field of fields) {
+    const row = document.createElement("div");
+    row.className = "field-row" + (field.id === selectedId ? " active" : "");
+    row.innerHTML = field.type === "mark"
+      ? `<span>☑ ${field.variable}${field.value ? " = " + field.value : ""}</span><span class="pg">pág. ${field.page + 1}</span>`
+      : `<span>{{${field.variable}}}</span><span class="pg">pág. ${field.page + 1}</span>`;
+    row.addEventListener("click", async () => {
+      if (field.page !== currentPageIndex) {
+        currentPageIndex = field.page;
+        await renderPage();
+      }
+      selectField(field.id);
+    });
+    fieldListEl.appendChild(row);
+  }
+}
+
+// ---------- Panel de propiedades ----------
+function showProps(field) {
+  propsPanel.style.display = "block";
+  document.getElementById("propType").value = field.type || "text";
+  document.getElementById("propVariable").value = field.variable;
+  document.getElementById("propValue").value = field.value || "";
+  document.getElementById("propSymbol").value = field.symbol || "X";
+  document.getElementById("propFontSize").value = field.fontSize;
+  document.getElementById("propPage").value = field.page + 1;
+  document.getElementById("propWidth").value = Math.round(field.width);
+  document.getElementById("propHeight").value = Math.round(field.height);
+  document.getElementById("markValueWrap").style.display = field.type === "mark" ? "block" : "none";
+}
+
+document.getElementById("propType").addEventListener("change", ev => {
+  const field = fields.find(f => f.id === selectedId);
+  if (!field) return;
+  field.type = ev.target.value;
+  document.getElementById("markValueWrap").style.display = field.type === "mark" ? "block" : "none";
+  drawOverlayFields();
+  renderFieldList();
+});
+document.getElementById("propValue").addEventListener("input", ev => {
+  const field = fields.find(f => f.id === selectedId);
+  if (!field) return;
+  field.value = ev.target.value;
+  drawOverlayFields();
+  renderFieldList();
+});
+document.getElementById("propSymbol").addEventListener("input", ev => {
+  const field = fields.find(f => f.id === selectedId);
+  if (field) field.symbol = ev.target.value || "X";
+});
+
+document.getElementById("propVariable").addEventListener("input", ev => {
+  const field = fields.find(f => f.id === selectedId);
+  if (!field) return;
+  field.variable = ev.target.value.replace(/[^a-zA-Z0-9_.-]/g, "");
+  drawOverlayFields();
+  renderFieldList();
+  renderTestInputs();
+});
+document.getElementById("propFontSize").addEventListener("input", ev => {
+  const field = fields.find(f => f.id === selectedId);
+  if (field) field.fontSize = Number(ev.target.value) || 10;
+});
+document.getElementById("propWidth").addEventListener("input", ev => {
+  const field = fields.find(f => f.id === selectedId);
+  if (field) { field.width = Number(ev.target.value) || field.width; drawOverlayFields(); }
+});
+document.getElementById("propHeight").addEventListener("input", ev => {
+  const field = fields.find(f => f.id === selectedId);
+  if (field) { field.height = Number(ev.target.value) || field.height; drawOverlayFields(); }
+});
+document.getElementById("deleteFieldBtn").addEventListener("click", () => {
+  fields = fields.filter(f => f.id !== selectedId);
+  selectedId = null;
+  propsPanel.style.display = "none";
+  drawOverlayFields();
+  renderFieldList();
+  renderTestInputs();
+});
+
+// Clic fuera de un campo = deseleccionar
+overlay.addEventListener("mousedown", ev => {
+  if (ev.target === overlay && !drawMode) {
+    selectedId = null;
+    drawOverlayFields();
+    renderFieldList();
+    propsPanel.style.display = "none";
+  }
+});
+
+// ---------- Guardar plantilla ----------
+document.getElementById("saveBtn").addEventListener("click", async () => {
+  try {
+    const payload = { fields: fields.map(({ id, ...rest }) => rest) };
+    const res = await fetch(`/api/templates/${encodeURIComponent(currentTemplate)}/map`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data.success) {
+      setStatus("✓ Plantilla guardada", "ok");
+    } else {
+      setStatus("Error: " + data.message, "err");
+    }
+  } catch (err) {
+    setStatus("Error: " + err.message, "err");
+  }
+});
+
+// ---------- Prueba rápida ----------
+function renderTestInputs() {
+  const container = document.getElementById("testInputs");
+  const variables = [...new Set(fields.map(f => f.variable))];
+  if (!variables.length) {
+    container.innerHTML = '<div class="empty">Agrega campos para probarlos aquí.</div>';
+    return;
+  }
+  container.innerHTML = variables.map(v => `
+    <label>${v}</label>
+    <input type="text" data-var="${v}" placeholder="valor de prueba">
+  `).join("");
+}
+
+document.getElementById("fillSampleBtn").addEventListener("click", () => {
+  document.querySelectorAll("#testInputs input").forEach(input => {
+    input.value = "Ejemplo " + input.dataset.var;
+  });
+});
+
+document.getElementById("testBtn").addEventListener("click", async () => {
+  try {
+    const data = {};
+    document.querySelectorAll("#testInputs input").forEach(input => {
+      if (input.value) data[input.dataset.var] = input.value;
+    });
+    if (!Object.keys(data).length) {
+      setStatus("Escribe al menos un valor de prueba", "err");
+      return;
+    }
+    const res = await fetch(`/api/documents/generate?template=${encodeURIComponent(currentTemplate)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data)
+    });
+    const result = await res.json();
+    if (result.success) {
+      window.open(result.url, "_blank");
+      setStatus("✓ PDF de prueba generado", "ok");
+    } else {
+      setStatus("Error: " + result.message, "err");
+    }
+  } catch (err) {
+    setStatus("Error: " + err.message, "err");
+  }
+});
+
+// ---------- Arranque ----------
+loadTemplateList();
+</script>
+</body>
+</html>
