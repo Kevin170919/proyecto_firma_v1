@@ -144,11 +144,37 @@ function mapPathFor(fileName) {
   return path.join(TEMPLATES_DIR, `${fileName}.map.json`);
 }
 
+function normalizeFileName(value) {
+  return String(value)
+    .replace(/[áéíóúüñ]/gi, character => ({
+      á: "a",
+      é: "e",
+      í: "i",
+      ó: "o",
+      ú: "u",
+      ü: "u",
+      ñ: "n"
+    }[character.toLowerCase()] || character))
+    .toLowerCase();
+}
+
+function findMapPath(fileName) {
+  const exactPath = mapPathFor(fileName);
+  if (fs.existsSync(exactPath)) return exactPath;
+
+  const expected = normalizeFileName(`${fileName}.map.json`);
+  const equivalent = fs
+    .readdirSync(TEMPLATES_DIR)
+    .find(entry => normalizeFileName(entry) === expected);
+
+  return equivalent ? path.join(TEMPLATES_DIR, equivalent) : null;
+}
+
 function loadTemplateMap(fileName = DEFAULT_TEMPLATE_FILE) {
   const name = safeTemplateFile(fileName);
-  const newStylePath = mapPathFor(name);
+  const newStylePath = findMapPath(name);
 
-  if (fs.existsSync(newStylePath)) {
+  if (newStylePath) {
     return JSON.parse(fs.readFileSync(newStylePath, "utf8"));
   }
 
@@ -388,7 +414,7 @@ app.get("/api/templates", (_req, res) => {
 
     const templates = files.map(file => ({
       file,
-      hasMap: fs.existsSync(mapPathFor(file)) ||
+      hasMap: Boolean(findMapPath(file)) ||
         (file === DEFAULT_TEMPLATE_FILE &&
           fs.existsSync(path.join(TEMPLATES_DIR, "template-map.json")))
     }));
@@ -432,7 +458,9 @@ app.post("/api/documents/generate", async (req, res) => {
       });
     }
 
-    const templateFile = safeTemplateFile(req.query.template || DEFAULT_TEMPLATE_FILE);
+    const templateFile = safeTemplateFile(
+      req.query.plantilla || req.query.template || DEFAULT_TEMPLATE_FILE
+    );
     const fileName = await generatePdf(req.body, templateFile);
 
     // El ID es lo que permite, más adelante, pedir la firma de
