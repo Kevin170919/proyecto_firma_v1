@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "generatedAt": "2026-09-04T14:22:47.262Z",
+  "source": "visual-editor",
+  "markers": [
+    {
+      "type": "firma",
+      "variable": "firma68",
+      "marker": "{{firma68}}",
+      "page": 0,
+      "x": 243,
+      "y": 109,
+      "width": 129,
+      "height": 31,
+      "fontSize": 10
+    }
+  ]
+}
