@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "generatedAt": "2026-09-08T04:18:01.604Z",
+  "generatedAt": "2026-09-08T06:05:17.765Z",
   "source": "visual-editor",
   "markers": [
     {
@@ -19,10 +19,10 @@
       "variable": "nuevoCampo74",
       "marker": "{{nuevoCampo74}}",
       "page": 1,
-      "x": 256,
+      "x": 227,
       "y": 547,
-      "width": 104,
-      "height": 22,
+      "width": 150,
+      "height": 41,
       "fontSize": 10
     }
   ]
