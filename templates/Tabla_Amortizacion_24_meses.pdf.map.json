@@ -1,12 +1,12 @@
 {
   "version": 2,
-  "generatedAt": "2026-09-07T04:50:27.050Z",
+  "generatedAt": "2026-09-08T04:18:01.604Z",
   "source": "visual-editor",
   "markers": [
     {
-      "type": "firma",
-      "variable": "nuevoCampo73",
-      "marker": "{{nuevoCampo73}}",
+      "type": "text",
+      "variable": "nombre_completo",
+      "marker": "{{nombre_completo}}",
       "page": 0,
       "x": 357,
       "y": 577,
@@ -20,9 +20,9 @@
       "marker": "{{nuevoCampo74}}",
       "page": 1,
       "x": 256,
-      "y": 546,
-      "width": 101,
-      "height": 35,
+      "y": 547,
+      "width": 104,
+      "height": 22,
       "fontSize": 10
     }
   ]
